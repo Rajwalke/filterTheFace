@@ -1,0 +1,1131 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Face Filter App</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js"
+        crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"
+        crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            width: 100%;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 20px;
+            padding: 2px 15px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+            backdrop-filter: blur(10px);
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 2.5rem;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        .controls {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+        }
+
+        .filter-selector {
+            position: relative;
+        }
+
+        select {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 25px;
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            outline: none;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            transition: transform 0.2s;
+        }
+
+        select:hover {
+            transform: translateY(-2px);
+        }
+
+        select option {
+            background: white;
+            color: #333;
+            padding: 10px;
+        }
+
+        .btn {
+            padding: 12px 25px;
+            border: none;
+            border-radius: 25px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(45deg, #ff6b6b, #ee5a24);
+            color: white;
+            box-shadow: 0 4px 15px rgba(255, 107, 107, 0.3);
+        }
+
+        .btn-secondary {
+            background: linear-gradient(45deg, #00b894, #00a085);
+            color: white;
+            box-shadow: 0 4px 15px rgba(0, 184, 148, 0.3);
+        }
+
+        .btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .camera-container {
+            position: relative;
+            display: flex;
+            justify-content: center;
+            margin-bottom: 20px;
+        }
+
+        .video-wrapper {
+            position: relative;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        #videoElement {
+            width: 100%;
+            max-width: 565px;
+            height: auto;
+            display: block;
+            transform: scaleX(-1);
+            /* Mirror the video */
+        }
+
+        #outputCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            transform: scaleX(-1);
+            /* Mirror the canvas */
+        }
+
+        .status {
+            text-align: center;
+            margin: 20px 0;
+            padding: 10px;
+            border-radius: 10px;
+            font-weight: bold;
+        }
+
+        .status.loading {
+            background: #fff3cd;
+            color: #856404;
+            border: 1px solid #ffeaa7;
+        }
+
+        .status.ready {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f1b0b7;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* Filter Images (hidden) */
+        .filter-images {
+            display: none;
+        }
+
+        /* Debug info */
+        .debug-info {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 5px 10px;
+            border-radius: 5px;
+            font-size: 12px;
+            font-family: monospace;
+        }
+
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+
+            h1 {
+                font-size: 2rem;
+            }
+
+            .controls {
+                flex-direction: column;
+                gap: 15px;
+            }
+
+            select,
+            .btn {
+                width: 100%;
+                max-width: 280px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            body {
+                padding: 10px;
+            }
+
+            .container {
+                padding: 15px;
+            }
+
+            h1 {
+                font-size: 1.8rem;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>🎭 Face Filter App</h1>
+
+        <div class="controls">
+            <div class="filter-selector">
+                <select id="filterSelect">
+                    <option value="none">No Filter</option>
+                    <option value="hat">🎩 Hat</option>
+                    <option value="beard">🧔 Beard</option>
+                    <option value="goggles">🥽 Goggles</option>
+                    <option value="flowers">🌸 Flowers</option>
+                    <option value="mustache">🥸 Mustache</option>
+                    <option value="crown">👑 Crown</option>
+                    <option value="ears">🖼️ Ears</option>
+                </select>
+            </div>
+
+            <button id="captureBtn" class="btn btn-primary">📷 Take Photo</button>
+            <button id="downloadBtn" class="btn btn-secondary hidden">💾 Download</button>
+        </div>
+
+        <div id="status" class="status loading">
+            🔄 Initializing camera and face detection...
+        </div>
+
+        <div class="camera-container">
+            <div class="video-wrapper">
+                <video id="videoElement" autoplay muted playsinline></video>
+                <canvas id="outputCanvas"></canvas>
+                <div id="debugInfo" class="debug-info hidden">Rotation: 0°</div>
+            </div>
+        </div>
+
+        <!-- Hidden canvas for photo capture -->
+        <canvas id="photoCanvas" class="hidden"></canvas>
+
+        <!-- Filter Images (You can add your filter images here) -->
+        <div class="filter-images">
+            <img id="hatImg" src="./images/hat.png" alt="Hat" crossorigin="anonymous">
+            <img id="beardImg" src="./images/beard.png" alt="Beard" crossorigin="anonymous">
+            <img id="gogglesImg" src="./images/goggle.png" alt="Goggles" crossorigin="anonymous">
+            <img id="flowersImg" src="./images/flowers.png" alt="Flowers" crossorigin="anonymous">
+            <img id="mustacheImg" src="./images/mustache.png" alt="Mustache" crossorigin="anonymous">
+            <img id="crownImg" src="./images/crown.png" alt="Crown" crossorigin="anonymous">
+            <img id="earsImg" src="./images/ears.png" alt="Ears" crossorigin="anonymous">
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let faceMesh;
+        let camera;
+        let videoElement;
+        let outputCanvas;
+        let outputContext;
+        let photoCanvas;
+        let photoContext;
+        let currentFilter = 'none';
+        let capturedImageData = null;
+        let isModelLoaded = false;
+        let filterImages = {};
+        let isDetecting = false;
+        let lastDetectedFace = null; // Store last detected face data
+        let debugMode = false; // Set to true to show rotation debug info
+
+        // MediaPipe FaceMesh landmark indices for different face parts
+        const FACE_LANDMARKS = {
+            // Forehead area (top of head)
+            forehead: [10, 151, 9, 10],
+            // Left eye area
+            leftEye: [33, 7, 163, 144, 145, 153, 154, 155, 133],
+            // Right eye area  
+            rightEye: [362, 382, 381, 380, 374, 373, 390, 249, 263],
+            // Nose tip
+            nose: [1, 2, 5, 4, 6, 19, 20, 94, 125],
+            // Mouth area
+            mouth: [61, 84, 17, 314, 405, 320, 307, 375, 321, 308, 324, 318],
+            // Chin area
+            chin: [175, 199, 208, 227, 172, 136, 150, 149, 176, 148, 152, 377, 400, 378, 379, 365, 397, 288, 361, 323],
+            // Key landmarks for rotation calculation
+            leftEyeCenter: [159],
+            rightEyeCenter: [386],
+            noseTip: [1],
+            leftMouthCorner: [61],
+            rightMouthCorner: [291]
+        };
+
+        // Filter positioning configurations (updated for real landmarks with rotation)
+        const FILTER_CONFIGS = {
+            'hat': {
+                scale: 0.5,
+                offsetX: 0,
+                offsetY: -60,
+                landmarks: FACE_LANDMARKS.forehead,
+                anchorType: 'center',
+                rotateWithFace: true
+            },
+            'beard': {
+                scale: 0.35,
+                offsetX: 0,
+                offsetY: 5,
+                landmarks: FACE_LANDMARKS.chin,
+                anchorType: 'center',
+                rotateWithFace: true
+            },
+            'goggles': {
+                scale: 0.27,
+                offsetX: 0,
+                offsetY: 0,
+                landmarks: [...FACE_LANDMARKS.leftEye, ...FACE_LANDMARKS.rightEye],
+                anchorType: 'eyes',
+                rotateWithFace: true
+            },
+            'flowers': {
+                scale: 0.28,
+                offsetX: 0,
+                offsetY: -50,
+                landmarks: FACE_LANDMARKS.forehead,
+                anchorType: 'center',
+                rotateWithFace: true
+            },
+            'mustache': {
+                scale: 0.25,
+                offsetX: 0,
+                offsetY: 18,
+                landmarks: FACE_LANDMARKS.nose,
+                anchorType: 'center',
+                rotateWithFace: true
+            },
+            'crown': {
+                scale: 0.7,
+                offsetX: 0,
+                offsetY: -100,
+                landmarks: FACE_LANDMARKS.forehead,
+                anchorType: 'center',
+                rotateWithFace: true
+            },
+            'ears': {
+                scale: 0.1,
+                offsetX: 0,
+                offsetY: -20,
+                landmarks: FACE_LANDMARKS.forehead,
+                anchorType: 'center',
+                rotateWithFace: true
+            }
+        };
+
+        // Initialize the application
+        async function init() {
+            try {
+                updateStatus('Initializing camera...', 'loading');
+
+                // Get DOM elements
+                videoElement = document.getElementById('videoElement');
+                outputCanvas = document.getElementById('outputCanvas');
+                outputContext = outputCanvas.getContext('2d');
+                photoCanvas = document.getElementById('photoCanvas');
+                photoContext = photoCanvas.getContext('2d');
+
+                // Load filter images
+                loadFilterImages();
+
+                // Setup camera
+                await setupCamera();
+
+                // Initialize face detection
+                await initializeFaceDetection();
+
+                // Setup event listeners
+                setupEventListeners();
+
+                updateStatus('Ready! Select a filter and start having fun! 🎉', 'ready');
+
+            } catch (error) {
+                console.error('Initialization error:', error);
+                updateStatus('Error: Could not initialize. Please check camera permissions.', 'error');
+            }
+        }
+
+        // Load filter images
+        function loadFilterImages() {
+            const filterIds = ['hatImg', 'beardImg', 'gogglesImg', 'flowersImg', 'mustacheImg', 'crownImg', 'earsImg'];
+
+            filterIds.forEach(id => {
+                const img = document.getElementById(id);
+                if (img) {
+                    filterImages[id] = img;
+
+                    // Handle image load events
+                    img.addEventListener('load', () => {
+                        console.log(`Filter image ${id} loaded successfully`);
+                    });
+
+                    img.addEventListener('error', () => {
+                        console.warn(`Filter image ${id} failed to load`);
+                    });
+                }
+            });
+        }
+
+        // Setup camera
+        async function setupCamera() {
+            try {
+                const constraints = {
+                    video: {
+                        width: { ideal: 640 },
+                        height: { ideal: 480 },
+                        facingMode: 'user'
+                    }
+                };
+
+                const stream = await navigator.mediaDevices.getUserMedia(constraints);
+                videoElement.srcObject = stream;
+
+                return new Promise((resolve) => {
+                    videoElement.onloadedmetadata = () => {
+                        // Set canvas dimensions to match video
+                        const videoWidth = videoElement.videoWidth;
+                        const videoHeight = videoElement.videoHeight;
+
+                        outputCanvas.width = videoWidth;
+                        outputCanvas.height = videoHeight;
+                        photoCanvas.width = videoWidth;
+                        photoCanvas.height = videoHeight;
+
+                        resolve();
+                    };
+                });
+            } catch (error) {
+                throw new Error('Could not access camera: ' + error.message);
+            }
+        }
+
+        // Initialize face detection with REAL MediaPipe
+        async function initializeFaceDetection() {
+            updateStatus('Loading MediaPipe face detection model...', 'loading');
+
+            try {
+                // Initialize MediaPipe FaceMesh
+                faceMesh = new FaceMesh({
+                    locateFile: (file) => {
+                        return `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`;
+                    }
+                });
+
+                // Configure FaceMesh
+                faceMesh.setOptions({
+                    maxNumFaces: 1,
+                    refineLandmarks: true,
+                    minDetectionConfidence: 0.5,
+                    minTrackingConfidence: 0.5
+                });
+
+                // Set up the callback for when face landmarks are detected
+                faceMesh.onResults(onFaceDetectionResults);
+
+                // Initialize camera with MediaPipe
+                camera = new Camera(videoElement, {
+                    onFrame: async () => {
+                        if (isDetecting) {
+                            await faceMesh.send({ image: videoElement });
+                        }
+                    },
+                    width: 640,
+                    height: 480
+                });
+
+                // Start the camera
+                await camera.start();
+
+                isModelLoaded = true;
+                isDetecting = true;
+
+                console.log('MediaPipe FaceMesh initialized successfully');
+
+            } catch (error) {
+                console.error('Error initializing MediaPipe:', error);
+                // Fallback to simulated detection
+                console.log('Falling back to simulated face detection');
+                await initializeFallbackDetection();
+            }
+        }
+
+        // Calculate face rotation angle from landmarks
+        function calculateFaceRotation(landmarks) {
+            const width = outputCanvas.width;
+            const height = outputCanvas.height;
+
+            // Get key points for rotation calculation
+            const leftEye = {
+                x: landmarks[FACE_LANDMARKS.leftEyeCenter[0]].x * width,
+                y: landmarks[FACE_LANDMARKS.leftEyeCenter[0]].y * height
+            };
+
+            const rightEye = {
+                x: landmarks[FACE_LANDMARKS.rightEyeCenter[0]].x * width,
+                y: landmarks[FACE_LANDMARKS.rightEyeCenter[0]].y * height
+            };
+
+            // Calculate angle between eyes
+            const deltaX = rightEye.x - leftEye.x;
+            const deltaY = rightEye.y - leftEye.y;
+            const angle = Math.atan2(deltaY, deltaX);
+
+            // Convert to degrees and normalize
+            let rotationDegrees = angle * (180 / Math.PI);
+
+            // Adjust for mirrored display
+            // rotationDegrees = -rotationDegrees;
+
+            return rotationDegrees;
+        }
+
+        // Callback function when MediaPipe detects face landmarks
+        function onFaceDetectionResults(results) {
+            // Clear the canvas
+            outputContext.clearRect(0, 0, outputCanvas.width, outputCanvas.height);
+
+            if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
+                // Get the first detected face
+                const faceLandmarks = results.multiFaceLandmarks[0];
+
+                // Calculate face rotation
+                const faceRotation = calculateFaceRotation(faceLandmarks);
+
+                // Convert normalized landmarks to pixel coordinates
+                const faceData = processFaceLandmarks(faceLandmarks, faceRotation);
+
+                // Store for photo capture
+                lastDetectedFace = faceData;
+
+                // Update debug info
+                if (debugMode) {
+                    document.getElementById('debugInfo').textContent = `Rotation: ${faceRotation.toFixed(1)}°`;
+                    document.getElementById('debugInfo').classList.remove('hidden');
+                }
+
+                // Apply filter if selected
+                if (currentFilter !== 'none') {
+                    applyFilterWithRotation(faceData);
+                }
+            } else {
+                // No face detected
+                lastDetectedFace = null;
+                if (debugMode) {
+                    document.getElementById('debugInfo').classList.add('hidden');
+                }
+            }
+        }
+
+        // Process MediaPipe landmarks into our face data format with rotation
+        function processFaceLandmarks(landmarks, rotation = 0) {
+            const width = outputCanvas.width;
+            const height = outputCanvas.height;
+
+            // Convert normalized coordinates to pixel coordinates
+            const pixelLandmarks = landmarks.map(landmark => ({
+                x: landmark.x * width,
+                y: landmark.y * height,
+                z: landmark.z
+            }));
+
+            // Calculate key points from landmarks
+            const foreheadPoints = FACE_LANDMARKS.forehead.map(i => pixelLandmarks[i]);
+            const leftEyePoints = FACE_LANDMARKS.leftEye.map(i => pixelLandmarks[i]);
+            const rightEyePoints = FACE_LANDMARKS.rightEye.map(i => pixelLandmarks[i]);
+            const nosePoints = FACE_LANDMARKS.nose.map(i => pixelLandmarks[i]);
+            const mouthPoints = FACE_LANDMARKS.mouth.map(i => pixelLandmarks[i]);
+            const chinPoints = FACE_LANDMARKS.chin.map(i => pixelLandmarks[i]);
+
+            // Calculate average positions for each face part
+            const forehead = getAveragePoint(foreheadPoints);
+            const leftEye = getAveragePoint(leftEyePoints);
+            const rightEye = getAveragePoint(rightEyePoints);
+            const nose = getAveragePoint(nosePoints);
+            const mouth = getAveragePoint(mouthPoints);
+            const chin = getAveragePoint(chinPoints);
+
+            // Calculate face bounds
+            const allPoints = pixelLandmarks;
+            const minX = Math.min(...allPoints.map(p => p.x));
+            const maxX = Math.max(...allPoints.map(p => p.x));
+            const minY = Math.min(...allPoints.map(p => p.y));
+            const maxY = Math.max(...allPoints.map(p => p.y));
+
+            return {
+                forehead,
+                leftEye,
+                rightEye,
+                nose,
+                mouth,
+                chin,
+                bounds: {
+                    left: minX,
+                    top: minY,
+                    width: maxX - minX,
+                    height: maxY - minY
+                },
+                landmarks: pixelLandmarks,
+                rotation: rotation // Store the calculated rotation
+            };
+        }
+
+        // Calculate average point from array of points
+        function getAveragePoint(points) {
+            if (points.length === 0) return { x: 0, y: 0 };
+
+            const sum = points.reduce((acc, point) => ({
+                x: acc.x + point.x,
+                y: acc.y + point.y
+            }), { x: 0, y: 0 });
+
+            return {
+                x: sum.x / points.length,
+                y: sum.y / points.length
+            };
+        }
+
+        // Fallback to simulated detection if MediaPipe fails
+        async function initializeFallbackDetection() {
+            updateStatus('Using fallback face detection...', 'loading');
+
+            isModelLoaded = true;
+            isDetecting = true;
+
+            // Start the fallback detection loop
+            detectAndRenderFallback();
+        }
+
+        // Fallback detection loop (with simulated rotation)
+        function detectAndRenderFallback() {
+            if (!isDetecting || !isModelLoaded || !videoElement.videoWidth || !videoElement.videoHeight) {
+                if (isDetecting) {
+                    requestAnimationFrame(detectAndRenderFallback);
+                }
+                return;
+            }
+
+            // Clear the output canvas
+            outputContext.clearRect(0, 0, outputCanvas.width, outputCanvas.height);
+
+            // Detect face landmarks (simulated for demo)
+            const faceData = simulateFaceDetection();
+
+            // Store for photo capture
+            lastDetectedFace = faceData;
+
+            // Apply filter if face is detected and filter is selected
+            if (faceData && currentFilter !== 'none') {
+                applyFilterWithRotation(faceData);
+            }
+
+            // Continue the loop
+            requestAnimationFrame(detectAndRenderFallback);
+        }
+
+        // Simulate face detection with rotation (replace with MediaPipe in production)
+        function simulateFaceDetection() {
+            const centerX = outputCanvas.width / 2;
+            const centerY = outputCanvas.height / 2;
+
+            // Simulate face detection with realistic proportions
+            const faceWidth = Math.min(outputCanvas.width, outputCanvas.height) * 0.4;
+            const faceHeight = faceWidth * 1.3;
+
+            // Simulate slight rotation for demo
+            const time = Date.now() / 1000;
+            const simulatedRotation = Math.sin(time * 0.3) * 15; // Simulate rotation between -15 to +15 degrees
+
+            return {
+                // Key facial landmarks
+                forehead: {
+                    x: centerX,
+                    y: centerY - faceHeight * 0.35
+                },
+                leftEye: {
+                    x: centerX - faceWidth * 0.15,
+                    y: centerY - faceHeight * 0.15
+                },
+                rightEye: {
+                    x: centerX + faceWidth * 0.15,
+                    y: centerY - faceHeight * 0.15
+                },
+                nose: {
+                    x: centerX,
+                    y: centerY
+                },
+                mouth: {
+                    x: centerX,
+                    y: centerY + faceHeight * 0.15
+                },
+                chin: {
+                    x: centerX,
+                    y: centerY + faceHeight * 0.35
+                },
+                // Face bounds
+                bounds: {
+                    left: centerX - faceWidth / 2,
+                    top: centerY - faceHeight / 2,
+                    width: faceWidth,
+                    height: faceHeight
+                },
+                rotation: simulatedRotation
+            };
+        }
+
+        // Apply the selected filter with rotation using REAL or simulated face data
+        function applyFilterWithRotation(faceData) {
+            const config = FILTER_CONFIGS[currentFilter];
+            if (!config) return;
+
+            const filterImg = getFilterImage(currentFilter);
+            if (!filterImg || !filterImg.complete || !filterImg.naturalWidth) return;
+
+            // Get anchor point based on filter configuration
+            let anchorPoint;
+
+            if (config.anchorType === 'eyes') {
+                // Special handling for eye-based filters (goggles)
+                anchorPoint = {
+                    x: (faceData.leftEye.x + faceData.rightEye.x) / 2,
+                    y: (faceData.leftEye.y + faceData.rightEye.y) / 2
+                };
+            } else if (config.anchorType === 'center') {
+                // Use the specified landmark group
+                if (config.landmarks === FACE_LANDMARKS.forehead) {
+                    anchorPoint = faceData.forehead;
+                } else if (config.landmarks === FACE_LANDMARKS.chin) {
+                    anchorPoint = faceData.chin;
+                } else if (config.landmarks === FACE_LANDMARKS.nose) {
+                    anchorPoint = faceData.nose;
+                } else {
+                    anchorPoint = faceData.nose; // Default
+                }
+            } else {
+                anchorPoint = faceData.nose; // Default fallback
+            }
+
+            // Calculate filter dimensions and position
+            const faceScale = faceData.bounds.width / 200; // Base scale factor
+            const filterWidth = filterImg.naturalWidth * config.scale * faceScale;
+            const filterHeight = filterImg.naturalHeight * config.scale * faceScale;
+
+            const x = anchorPoint.x + config.offsetX;
+            const y = anchorPoint.y + config.offsetY;
+
+            // Apply rotation if enabled for this filter
+            if (config.rotateWithFace && faceData.rotation !== undefined) {
+                outputContext.save();
+
+                // Translate to rotation center
+                outputContext.translate(x, y);
+
+                // Apply rotation
+                outputContext.rotate((faceData.rotation * Math.PI) / 180);
+
+                // Draw the filter centered at origin
+                try {
+                    outputContext.drawImage(
+                        filterImg,
+                        -filterWidth / 2,
+                        -filterHeight / 2,
+                        filterWidth,
+                        filterHeight
+                    );
+                } catch (error) {
+                    console.warn('Error drawing rotated filter:', error);
+                }
+
+                outputContext.restore();
+            } else {
+                // Draw without rotation (fallback)
+                try {
+                    outputContext.drawImage(
+                        filterImg,
+                        x - filterWidth / 2,
+                        y - filterHeight / 2,
+                        filterWidth,
+                        filterHeight
+                    );
+                } catch (error) {
+                    console.warn('Error drawing filter:', error);
+                }
+            }
+        }
+
+        // Legacy function for backward compatibility (without rotation)
+        function applyFilter(faceData) {
+            applyFilterWithRotation(faceData);
+        }
+
+        // Get filter image by filter name
+        function getFilterImage(filterName) {
+            const imageMap = {
+                'hat': filterImages.hatImg,
+                'beard': filterImages.beardImg,
+                'goggles': filterImages.gogglesImg,
+                'flowers': filterImages.flowersImg,
+                'mustache': filterImages.mustacheImg,
+                'crown': filterImages.crownImg,
+                'ears': filterImages.earsImg
+            };
+            return imageMap[filterName];
+        }
+
+        // Setup event listeners
+        function setupEventListeners() {
+            // Filter selection change
+            document.getElementById('filterSelect').addEventListener('change', (e) => {
+                currentFilter = e.target.value;
+                console.log('Filter changed to:', currentFilter);
+            });
+
+            // Capture photo button
+            document.getElementById('captureBtn').addEventListener('click', capturePhoto);
+
+            // Download photo button
+            document.getElementById('downloadBtn').addEventListener('click', downloadPhoto);
+
+            // Handle window resize
+            window.addEventListener('resize', debounce(() => {
+                if (videoElement.videoWidth && videoElement.videoHeight) {
+                    resizeCanvases();
+                }
+            }, 250));
+
+            // Toggle debug mode with 'D' key
+            document.addEventListener('keydown', (e) => {
+                if (e.key.toLowerCase() === 'd') {
+                    debugMode = !debugMode;
+                    if (!debugMode) {
+                        document.getElementById('debugInfo').classList.add('hidden');
+                    }
+                    console.log('Debug mode:', debugMode ? 'enabled' : 'disabled');
+                }
+            });
+        }
+
+        // Resize canvases when window size changes
+        function resizeCanvases() {
+            const videoWidth = videoElement.videoWidth;
+            const videoHeight = videoElement.videoHeight;
+
+            if (videoWidth && videoHeight) {
+                outputCanvas.width = videoWidth;
+                outputCanvas.height = videoHeight;
+                photoCanvas.width = videoWidth;
+                photoCanvas.height = videoHeight;
+            }
+        }
+
+        // Capture photo with applied filter and rotation
+        function capturePhoto() {
+            if (!videoElement.videoWidth || !videoElement.videoHeight) {
+                updateStatus('Camera not ready. Please wait.', 'error');
+                return;
+            }
+
+            try {
+                // Clear photo canvas
+                photoContext.clearRect(0, 0, photoCanvas.width, photoCanvas.height);
+
+                // Draw mirrored video frame
+                photoContext.save();
+                photoContext.scale(-1, 1);
+                photoContext.drawImage(
+                    videoElement,
+                    -photoCanvas.width, 0,
+                    photoCanvas.width, photoCanvas.height
+                );
+                photoContext.restore();
+
+                // Apply filter with rotation if selected and face is detected
+                if (currentFilter !== 'none' && lastDetectedFace) {
+                    applyFilterToCanvasWithRotation(photoContext, lastDetectedFace);
+                }
+
+                // Convert to data URL
+                capturedImageData = photoCanvas.toDataURL('image/png', 0.9);
+
+                // Show download button
+                document.getElementById('downloadBtn').classList.remove('hidden');
+
+                // Visual feedback
+                showCaptureSuccess();
+
+            } catch (error) {
+                console.error('Error capturing photo:', error);
+                updateStatus('Error capturing photo. Please try again.', 'error');
+            }
+        }
+
+        // Apply filter to photo canvas with rotation
+        function applyFilterToCanvasWithRotation(ctx, faceData) {
+            const config = FILTER_CONFIGS[currentFilter];
+            if (!config) return;
+
+            const filterImg = getFilterImage(currentFilter);
+            if (!filterImg || !filterImg.complete || !filterImg.naturalWidth) return;
+
+            // Get anchor point
+            let anchorPoint;
+            if (config.anchorType === 'eyes') {
+                anchorPoint = {
+                    x: (faceData.leftEye.x + faceData.rightEye.x) / 2,
+                    y: (faceData.leftEye.y + faceData.rightEye.y) / 2
+                };
+            } else if (config.anchorType === 'center') {
+                if (config.landmarks === FACE_LANDMARKS.forehead) {
+                    anchorPoint = faceData.forehead;
+                } else if (config.landmarks === FACE_LANDMARKS.chin) {
+                    anchorPoint = faceData.chin;
+                } else if (config.landmarks === FACE_LANDMARKS.nose) {
+                    anchorPoint = faceData.nose;
+                } else {
+                    anchorPoint = faceData.nose;
+                }
+            } else {
+                anchorPoint = faceData.nose;
+            }
+
+            // Calculate dimensions and position
+            const faceScale = faceData.bounds.width / 200;
+            const filterWidth = filterImg.naturalWidth * config.scale * faceScale;
+            const filterHeight = filterImg.naturalHeight * config.scale * faceScale;
+
+            const x = anchorPoint.x + config.offsetX;
+            const y = anchorPoint.y + config.offsetY;
+
+            // Apply rotation if enabled for this filter
+            if (config.rotateWithFace && faceData.rotation !== undefined) {
+                ctx.save();
+
+                // Translate to rotation center
+                ctx.translate(x, y);
+
+                // Apply rotation
+                ctx.rotate((faceData.rotation * Math.PI) / 180);
+
+                // Draw the filter centered at origin
+                try {
+                    ctx.drawImage(
+                        filterImg,
+                        -filterWidth / 2,
+                        -filterHeight / 2,
+                        filterWidth,
+                        filterHeight
+                    );
+                } catch (error) {
+                    console.warn('Error applying rotated filter to photo:', error);
+                }
+
+                ctx.restore();
+            } else {
+                // Draw without rotation (fallback)
+                try {
+                    ctx.drawImage(
+                        filterImg,
+                        x - filterWidth / 2,
+                        y - filterHeight / 2,
+                        filterWidth,
+                        filterHeight
+                    );
+                } catch (error) {
+                    console.warn('Error applying filter to photo:', error);
+                }
+            }
+        }
+
+        // Legacy function for backward compatibility
+        function applyFilterToCanvas(ctx, faceData) {
+            applyFilterToCanvasWithRotation(ctx, faceData);
+        }
+
+        // Show capture success feedback
+        function showCaptureSuccess() {
+            const btn = document.getElementById('captureBtn');
+            const originalText = btn.innerHTML;
+
+            btn.innerHTML = '📸 Captured!';
+            btn.disabled = true;
+
+            setTimeout(() => {
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+            }, 1500);
+        }
+
+        // Download the captured photo
+        function downloadPhoto() {
+            if (!capturedImageData) {
+                updateStatus('No photo to download. Please capture a photo first.', 'error');
+                return;
+            }
+
+            try {
+                const link = document.createElement('a');
+                link.download = `face-filter-${new Date().getTime()}.png`;
+                link.href = capturedImageData;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+
+                // Visual feedback
+                showDownloadSuccess();
+
+            } catch (error) {
+                console.error('Error downloading photo:', error);
+                updateStatus('Error downloading photo. Please try again.', 'error');
+            }
+        }
+
+        // Show download success feedback
+        function showDownloadSuccess() {
+            const btn = document.getElementById('downloadBtn');
+            const originalText = btn.innerHTML;
+
+            btn.innerHTML = '✅ Downloaded!';
+
+            setTimeout(() => {
+                btn.innerHTML = originalText;
+            }, 2000);
+        }
+
+        // Update status message
+        function updateStatus(message, type) {
+            const statusElement = document.getElementById('status');
+            if (statusElement) {
+                statusElement.textContent = message;
+                statusElement.className = `status ${type}`;
+            }
+        }
+
+        // Utility function for debouncing
+        function debounce(func, wait) {
+            let timeout;
+            return function executedFunction(...args) {
+                const later = () => {
+                    clearTimeout(timeout);
+                    func(...args);
+                };
+                clearTimeout(timeout);
+                timeout = setTimeout(later, wait);
+            };
+        }
+
+        // Handle page visibility changes for performance
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                isDetecting = false;
+            } else if (isModelLoaded && videoElement && videoElement.videoWidth) {
+                isDetecting = true;
+                if (camera) {
+                    // MediaPipe camera handles its own loop
+                    camera.start();
+                } else {
+                    // Fallback detection
+                    detectAndRenderFallback();
+                }
+            }
+        });
+
+        // Cleanup when page unloads
+        window.addEventListener('beforeunload', () => {
+            isDetecting = false;
+            if (videoElement && videoElement.srcObject) {
+                const tracks = videoElement.srcObject.getTracks();
+                tracks.forEach(track => track.stop());
+            }
+        });
+
+        // Global error handler
+        window.addEventListener('error', (e) => {
+            console.error('Global error:', e.error);
+            updateStatus('An unexpected error occurred. Please refresh the page.', 'error');
+        });
+
+        // Initialize the app when DOM is loaded
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', init);
+        } else {
+            init();
+        }
+    </script>
+</body>
+
+</html>
